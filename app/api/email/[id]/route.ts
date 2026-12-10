@@ -2,18 +2,41 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
+interface EmailMeta {
+  id: number;
+  from: string;
+  to: string;
+  cc: string;
+  subject: string;
+  date: string;
+  has_attachments: boolean;
+  attachment_names: string[];
+  body_preview: string;
+}
+
+let cachedMetaById: Map<number, EmailMeta> | null = null;
+
+function getMetaById(id: number): EmailMeta | undefined {
+  if (!cachedMetaById) {
+    const indexPath = path.join(process.cwd(), "data", "index.json");
+    const indexData = fs.readFileSync(indexPath, "utf-8");
+    const index: EmailMeta[] = JSON.parse(indexData);
+    cachedMetaById = new Map(index.map((e) => [e.id, e]));
+  }
+  return cachedMetaById.get(id);
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: idStr } = await params;
-  const id = parseInt(idStr);
+  const id = parseInt(idStr, 10);
 
   if (isNaN(id) || id < 0) {
     return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
   }
 
-  // Calculate which chunk this email is in
   const chunkNum = Math.floor(id / 100);
   const chunkPath = path.join(
     process.cwd(),
@@ -31,11 +54,7 @@ export async function GET(
       return NextResponse.json({ error: "Email not found" }, { status: 404 });
     }
 
-    // Also get metadata from index
-    const indexPath = path.join(process.cwd(), "data", "index.json");
-    const indexData = fs.readFileSync(indexPath, "utf-8");
-    const index = JSON.parse(indexData);
-    const meta = index.find((e: { id: number }) => e.id === id);
+    const meta = getMetaById(id);
 
     return NextResponse.json({
       ...meta,
